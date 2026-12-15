@@ -1,0 +1,62 @@
+const fs = require("fs");
+const path = require("path");
+
+const SRC = path.join(__dirname, "pages");
+const OUT = path.join(__dirname, "public");
+
+function walk(dir, base = "") {
+  let files = [];
+  for (const name of fs.readdirSync(dir)) {
+    const full = path.join(dir, name);
+    const rel = base ? base + "/" + name : name;
+    if (fs.statSync(full).isDirectory()) files = files.concat(walk(full, rel));
+    else files.push(rel);
+  }
+  return files;
+}
+
+fs.rmSync(OUT, { recursive: true, force: true });
+fs.mkdirSync(OUT, { recursive: true });
+
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const cards = [];
+
+for (const rel of walk(SRC)) {
+  if (/^readme/i.test(rel) || rel.startsWith(".")) continue;
+  const dest = path.join(OUT, rel);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(path.join(SRC, rel), dest);
+
+  if (/\.html?$/i.test(rel) && rel.toLowerCase() !== "index.html" && !rel.includes("/")) {
+    const html = fs.readFileSync(path.join(SRC, rel), "utf8");
+    const m = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const title = (m && m[1].trim()) || rel.replace(/\.html?$/i, "");
+    cards.push({ title, href: encodeURI(rel) });
+  }
+}
+
+cards.sort((a, b) => a.title.localeCompare(b.title, "ar"));
+
+const body = cards.length
+  ? cards.map(c => '<a class="card" href="' + c.href + '">' + esc(c.title) + "</a>").join("\n    ")
+  : '<p class="sub">لا توجد صفحات بعد</p>';
+
+const page = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كيف تقرأ هذه الكلمة؟</title>
+<style>
+  body{margin:0;background:radial-gradient(circle at top,#0f5a3b,#072a1b 60%);color:#f3ecd6;font-family:Tahoma,Arial,sans-serif;min-height:100vh}
+  main{max-width:900px;margin:0 auto;padding:32px 16px 60px}
+  h1{color:#e6c36a;font-size:clamp(30px,7vw,48px);text-align:center;margin:10px 0 6px}
+  .sub{text-align:center;color:#a9c2b3;margin:0 0 28px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+  a.card{display:block;background:#0e4a31;border:1px solid rgba(230,195,106,.6);border-radius:16px;padding:22px 18px;color:#e6c36a;text-decoration:none;font-size:20px;font-weight:bold;text-align:center}
+  a.card:hover{background:#e6c36a;color:#0a3622}
+</style>
+</head>
+<body>
+<main>
+  <h1>كيف تقرأ هذه الكلمة؟
